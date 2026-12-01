@@ -1,0 +1,2311 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="LINE履歴">
+<title>LINEトーク履歴ビューア</title>
+<style>
+  /* ==========================================================================
+     CSS変数・テーマ定義（外部リソース一切なし・完全オフライン対応）
+     ========================================================================== */
+  :root {
+    --bg-app-outer: #1a202c;
+    --bg-chat: #8CABD9;
+    --bg-header: rgba(116, 148, 192, 0.94);
+    --header-text: #ffffff;
+    --header-border: rgba(0, 0, 0, 0.08);
+    --bubble-me: #8DE055;
+    --bubble-me-text: #111111;
+    --bubble-other: #FFFFFF;
+    --bubble-other-text: #111111;
+    --meta-text: rgba(255, 255, 255, 0.88);
+    --sender-name: rgba(255, 255, 255, 0.92);
+    --date-badge-bg: rgba(0, 0, 0, 0.24);
+    --date-badge-text: #ffffff;
+    --sys-badge-bg: rgba(0, 0, 0, 0.22);
+    --sys-badge-text: #ffffff;
+    --link-color: #0b57d0;
+    --panel-bg: #ffffff;
+    --panel-text: #1f2937;
+    --panel-subtext: #6b7280;
+    --panel-border: #e5e7eb;
+    --accent: #06C755;
+    --accent-hover: #05b04b;
+    --highlight-bg: #fef08a;
+    --highlight-text: #111111;
+    --chat-font-size: 14.5px;
+    --avatar-size: 36px;
+  }
+
+  /* ダークモードテーマ */
+  [data-theme="dark"] {
+    --bg-app-outer: #0d0e12;
+    --bg-chat: #1C1D22;
+    --bg-header: rgba(28, 29, 34, 0.95);
+    --header-text: #f3f4f6;
+    --header-border: rgba(255, 255, 255, 0.08);
+    --bubble-me: #4CAF50;
+    --bubble-me-text: #ffffff;
+    --bubble-other: #2D2F36;
+    --bubble-other-text: #f3f4f6;
+    --meta-text: rgba(255, 255, 255, 0.55);
+    --sender-name: rgba(255, 255, 255, 0.72);
+    --date-badge-bg: rgba(255, 255, 255, 0.12);
+    --date-badge-text: #e5e7eb;
+    --sys-badge-bg: rgba(255, 255, 255, 0.1);
+    --sys-badge-text: #d1d5db;
+    --link-color: #60a5fa;
+    --panel-bg: #25272e;
+    --panel-text: #f3f4f6;
+    --panel-subtext: #9ca3af;
+    --panel-border: #374151;
+  }
+
+  /* シンプルホワイトテーマ */
+  [data-theme="light"] {
+    --bg-app-outer: #e5e7eb;
+    --bg-chat: #F4F5F7;
+    --bg-header: rgba(255, 255, 255, 0.95);
+    --header-text: #1f2937;
+    --header-border: rgba(0, 0, 0, 0.08);
+    --bubble-me: #8DE055;
+    --bubble-me-text: #111111;
+    --bubble-other: #FFFFFF;
+    --bubble-other-text: #111111;
+    --meta-text: #6b7280;
+    --sender-name: #4b5563;
+    --date-badge-bg: rgba(0, 0, 0, 0.08);
+    --date-badge-text: #4b5563;
+    --sys-badge-bg: rgba(0, 0, 0, 0.06);
+    --sys-badge-text: #4b5563;
+    --link-color: #0b57d0;
+    --panel-bg: #ffffff;
+    --panel-text: #1f2937;
+    --panel-subtext: #6b7280;
+    --panel-border: #e5e7eb;
+  }
+
+  /* ==========================================================================
+     基本リセット・レイアウト
+     ========================================================================== */
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    height: 100%;
+    height: 100dvh;
+    width: 100%;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+    background-color: var(--bg-app-outer);
+    color: var(--panel-text);
+  }
+
+  .app-shell {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    height: 100%;
+    height: 100dvh;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--bg-chat);
+    box-shadow: 0 0 30px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+  }
+
+  @media (max-width: 540px) {
+    .app-shell {
+      max-width: 100%;
+      box-shadow: none;
+    }
+  }
+
+  /* ==========================================================================
+     初期画面（ファイル読み込み画面）
+     ========================================================================== */
+  .landing-screen {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    background: linear-gradient(160deg, #7494C0 0%, #8CABD9 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    transition: opacity 0.25s ease;
+  }
+
+  .landing-screen.hidden {
+    display: none;
+  }
+
+  .landing-card {
+    width: 100%;
+    max-width: 400px;
+    background: #ffffff;
+    border-radius: 20px;
+    padding: 28px 22px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+    text-align: center;
+    color: #1f2937;
+  }
+
+  .landing-logo {
+    width: 56px;
+    height: 56px;
+    margin: 0 auto 14px;
+    border-radius: 16px;
+    background: #06C755;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(6, 199, 85, 0.35);
+  }
+
+  .landing-title {
+    font-size: 20px;
+    font-weight: 700;
+    margin-bottom: 6px;
+    color: #111827;
+  }
+
+  .landing-desc {
+    font-size: 13px;
+    color: #6b7280;
+    line-height: 1.5;
+    margin-bottom: 20px;
+  }
+
+  .privacy-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 999px;
+    margin-bottom: 20px;
+    line-height: 1.3;
+    text-align: left;
+  }
+
+  .drop-zone {
+    border: 2px dashed #cbd5e1;
+    border-radius: 16px;
+    padding: 24px 16px;
+    background: #f8fafc;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    margin-bottom: 14px;
+  }
+
+  .drop-zone:hover, .drop-zone.dragover {
+    border-color: #06C755;
+    background: #f0fdf4;
+  }
+
+  .drop-zone-icon {
+    color: #64748b;
+    margin-bottom: 8px;
+  }
+
+  .drop-zone-text {
+    font-size: 14px;
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 4px;
+  }
+
+  .drop-zone-sub {
+    font-size: 12px;
+    color: #64748b;
+  }
+
+  .btn-primary {
+    width: 100%;
+    min-height: 46px;
+    padding: 13px 16px;
+    border: none;
+    border-radius: 12px;
+    background: #06C755;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: background 0.15s;
+  }
+
+  .btn-primary:hover {
+    background: #05b04b;
+  }
+
+  .btn-secondary {
+    width: 100%;
+    min-height: 44px;
+    padding: 11px 16px;
+    border: 1px solid #d1d5db;
+    border-radius: 12px;
+    background: var(--panel-bg);
+    color: var(--panel-text);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 10px;
+    transition: background 0.15s;
+  }
+
+  .btn-secondary:hover {
+    opacity: 0.88;
+  }
+
+  .btn-danger {
+    width: 100%;
+    min-height: 44px;
+    padding: 11px 16px;
+    border: 1px solid #fecaca;
+    border-radius: 12px;
+    background: rgba(239, 68, 68, 0.08);
+    color: #dc2626;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 10px;
+    transition: background 0.15s;
+  }
+
+  .btn-danger:hover {
+    background: rgba(239, 68, 68, 0.16);
+  }
+
+  /* ==========================================================================
+     ヘッダー・検索バー
+     ========================================================================== */
+  .chat-header {
+    flex-shrink: 0;
+    min-height: calc(54px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 6px 0 14px;
+    background-color: var(--bg-header);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--header-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--header-text);
+    z-index: 20;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .room-title {
+    font-size: 16px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .room-count {
+    font-size: 11.5px;
+    opacity: 0.78;
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .icon-btn {
+    width: 44px;
+    height: 44px;
+    border: none;
+    background: transparent;
+    color: inherit;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  .icon-btn:hover {
+    background: rgba(128, 128, 128, 0.2);
+  }
+
+  /* 検索バー */
+  .search-bar {
+    flex-shrink: 0;
+    background: var(--panel-bg);
+    border-bottom: 1px solid var(--panel-border);
+    padding: 8px 12px;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    z-index: 19;
+  }
+
+  .search-bar.open {
+    display: flex;
+  }
+
+  .search-input-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    background: rgba(128, 128, 128, 0.12);
+    border-radius: 18px;
+    padding: 0 12px;
+    height: 38px;
+  }
+
+  .search-input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--panel-text);
+    font-size: 16px;
+    outline: none;
+    min-width: 0;
+  }
+
+  .search-status {
+    font-size: 11.5px;
+    color: var(--panel-subtext);
+    white-space: nowrap;
+    margin-left: 6px;
+  }
+
+  .search-nav-btn {
+    width: 38px;
+    height: 38px;
+    border: 1px solid var(--panel-border);
+    background: var(--panel-bg);
+    color: var(--panel-text);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .search-nav-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  /* プライバシー安心バー */
+  .offline-strip {
+    flex-shrink: 0;
+    background: rgba(0, 0, 0, 0.18);
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 10.5px;
+    text-align: center;
+    padding: 3px 8px;
+    letter-spacing: 0.02em;
+  }
+
+  [data-theme="light"] .offline-strip {
+    background: rgba(0, 0, 0, 0.05);
+    color: #6b7280;
+  }
+
+  /* ==========================================================================
+     トークエリア（メインスクロール領域）
+     ========================================================================== */
+  .chat-scroll {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 12px 10px calc(28px + env(safe-area-inset-bottom));
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: auto;
+  }
+
+  .load-more-wrap {
+    text-align: center;
+    padding: 10px 0 14px;
+  }
+
+  .load-more-btn {
+    border: none;
+    background: var(--date-badge-bg);
+    color: var(--date-badge-text);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 8px 18px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+
+  .load-more-btn:hover {
+    opacity: 0.85;
+  }
+
+  /* 日付区切りバッジ */
+  .date-divider {
+    display: flex;
+    justify-content: center;
+    margin: 16px 0 12px;
+  }
+
+  .date-badge {
+    background: var(--date-badge-bg);
+    color: var(--date-badge-text);
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 4px 13px;
+    border-radius: 999px;
+    letter-spacing: 0.02em;
+  }
+
+  /* システムメッセージ */
+  .system-row {
+    display: flex;
+    justify-content: center;
+    margin: 10px 16px;
+  }
+
+  .system-badge {
+    background: var(--sys-badge-bg);
+    color: var(--sys-badge-text);
+    font-size: 11.5px;
+    line-height: 1.45;
+    padding: 5px 12px;
+    border-radius: 12px;
+    text-align: center;
+    max-width: 88%;
+    word-break: break-word;
+  }
+
+  /* メッセージ行 */
+  .msg-row {
+    display: flex;
+    align-items: flex-start;
+    margin-bottom: 8px;
+    position: relative;
+  }
+
+  .msg-row.grouped {
+    margin-top: -3px;
+  }
+
+  .msg-row.me {
+    justify-content: flex-end;
+  }
+
+  .msg-row.other {
+    justify-content: flex-start;
+  }
+
+  .msg-row.search-active-row {
+    background: rgba(254, 240, 138, 0.25);
+    border-radius: 10px;
+    margin-left: -6px;
+    margin-right: -6px;
+    padding: 4px 6px;
+  }
+
+  /* アバター */
+  .avatar-col {
+    width: var(--avatar-size);
+    margin-right: 8px;
+    flex-shrink: 0;
+  }
+
+  .avatar {
+    width: var(--avatar-size);
+    height: var(--avatar-size);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    user-select: none;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+  }
+
+  /* 吹き出しコンテナ */
+  .msg-content {
+    display: flex;
+    flex-direction: column;
+    max-width: 78%;
+  }
+
+  .msg-row.me .msg-content {
+    align-items: flex-end;
+  }
+
+  .msg-row.other .msg-content {
+    align-items: flex-start;
+  }
+
+  .sender-name {
+    font-size: 11.5px;
+    color: var(--sender-name);
+    margin-bottom: 3px;
+    margin-left: 4px;
+    font-weight: 500;
+  }
+
+  .bubble-line {
+    display: flex;
+    align-items: flex-end;
+    gap: 5px;
+    max-width: 100%;
+  }
+
+  .msg-row.me .bubble-line {
+    flex-direction: row-reverse;
+  }
+
+  /* 吹き出し本体 */
+  .bubble {
+    position: relative;
+    padding: 8px 12px;
+    border-radius: 16px;
+    font-size: var(--chat-font-size);
+    line-height: 1.48;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06);
+  }
+
+  .msg-row.me .bubble {
+    background-color: var(--bubble-me);
+    color: var(--bubble-me-text);
+    border-top-right-radius: 16px;
+  }
+
+  .msg-row.other .bubble {
+    background-color: var(--bubble-other);
+    color: var(--bubble-other-text);
+    border-top-left-radius: 16px;
+  }
+
+  /* 吹き出しの尻尾（しっぽ） */
+  .msg-row.me.has-tail .bubble::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    right: -7px;
+    width: 12px;
+    height: 12px;
+    background: var(--bubble-me);
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+    border-radius: 0 2px 0 0;
+  }
+
+  .msg-row.other.has-tail .bubble::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: -7px;
+    width: 12px;
+    height: 12px;
+    background: var(--bubble-other);
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+    border-radius: 2px 0 0 0;
+  }
+
+  /* 時刻・既読メタ情報 */
+  .msg-meta {
+    display: flex;
+    flex-direction: column;
+    font-size: 10px;
+    line-height: 1.25;
+    color: var(--meta-text);
+    flex-shrink: 0;
+    padding-bottom: 1px;
+    user-select: none;
+  }
+
+  .msg-row.me .msg-meta {
+    align-items: flex-end;
+  }
+
+  .msg-row.other .msg-meta {
+    align-items: flex-start;
+  }
+
+  .read-label {
+    font-size: 9.5px;
+    margin-bottom: 1px;
+  }
+
+  body.hide-read .read-label {
+    display: none;
+  }
+
+  /* 特殊メッセージ（スタンプ・写真など） */
+  .special-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px;
+    font-weight: 600;
+    opacity: 0.88;
+  }
+
+  .bubble a {
+    color: var(--link-color);
+    text-decoration: underline;
+    word-break: break-all;
+  }
+
+  mark.search-hl {
+    background: var(--highlight-bg);
+    color: var(--highlight-text);
+    padding: 0 2px;
+    border-radius: 3px;
+  }
+
+  /* フローティング：最新へ戻るボタン */
+  .fab-bottom {
+    position: absolute;
+    right: 14px;
+    bottom: calc(18px + env(safe-area-inset-bottom));
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(31, 41, 55, 0.72);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+    z-index: 15;
+  }
+
+  .fab-bottom.visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* ==========================================================================
+     モーダル（日付ジャンプ・設定・テキスト貼り付け）
+     ========================================================================== */
+  .modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.48);
+    z-index: 40;
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .modal-backdrop.open {
+    display: flex;
+  }
+
+  .modal-sheet {
+    width: 100%;
+    max-height: 82%;
+    background: var(--panel-bg);
+    color: var(--panel-text);
+    border-radius: 20px 20px 0 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.2);
+  }
+
+  .modal-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--panel-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .modal-title {
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .modal-body {
+    padding: 16px 16px calc(22px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* 設定パネル内パーツ */
+  .setting-group {
+    margin-bottom: 18px;
+  }
+
+  .setting-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--panel-text);
+    margin-bottom: 8px;
+  }
+
+  .setting-select {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--panel-border);
+    background: var(--panel-bg);
+    color: var(--panel-text);
+    font-size: 15px;
+    outline: none;
+  }
+
+  .segmented-control {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    background: rgba(128, 128, 128, 0.12);
+    padding: 4px;
+    border-radius: 12px;
+  }
+
+  .seg-btn {
+    min-height: 38px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--panel-subtext);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .seg-btn.active {
+    background: var(--panel-bg);
+    color: var(--panel-text);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  }
+
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+  }
+
+  .toggle-switch {
+    position: relative;
+    display: inline-block;
+    width: 48px;
+    height: 28px;
+    flex-shrink: 0;
+  }
+
+  .toggle-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+
+  .toggle-slider {
+    position: absolute;
+    cursor: pointer;
+    inset: 0;
+    background-color: #cbd5e1;
+    border-radius: 999px;
+    transition: 0.2s;
+  }
+
+  .toggle-slider::before {
+    position: absolute;
+    content: "";
+    height: 22px;
+    width: 22px;
+    left: 3px;
+    bottom: 3px;
+    background-color: #ffffff;
+    border-radius: 50%;
+    transition: 0.2s;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  }
+
+  .toggle-switch input:checked + .toggle-slider {
+    background-color: var(--accent);
+  }
+
+  .toggle-switch input:checked + .toggle-slider::before {
+    transform: translateX(20px);
+  }
+
+  .divider-hr {
+    border: none;
+    border-top: 1px solid var(--panel-border);
+    margin: 16px 0;
+  }
+
+  .export-box {
+    background: rgba(6, 199, 85, 0.08);
+    border: 1px solid rgba(6, 199, 85, 0.25);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+
+  .export-box p {
+    font-size: 12.5px;
+    color: var(--panel-subtext);
+    line-height: 1.5;
+    margin-bottom: 12px;
+  }
+
+  /* 日付ジャンプ一覧 */
+  .date-list-item {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    margin-bottom: 6px;
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    background: var(--panel-bg);
+    color: var(--panel-text);
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .date-list-item:hover {
+    background: rgba(128, 128, 128, 0.08);
+  }
+
+  .paste-textarea {
+    width: 100%;
+    min-height: 200px;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--panel-border);
+    background: var(--panel-bg);
+    color: var(--panel-text);
+    font-size: 14px;
+    line-height: 1.5;
+    resize: vertical;
+    margin-bottom: 12px;
+    font-family: inherit;
+    outline: none;
+  }
+
+  .paste-textarea:focus {
+    border-color: var(--accent);
+  }
+
+  /* トースト通知 */
+  .toast {
+    position: absolute;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: rgba(17, 24, 39, 0.92);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 10px 18px;
+    border-radius: 999px;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.25s ease;
+    z-index: 100;
+    white-space: nowrap;
+    max-width: 90%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .hidden-input {
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+  <!-- 初期画面：ファイル読み込み -->
+  <div id="landingScreen" class="landing-screen">
+    <div class="landing-card">
+      <div class="landing-logo">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 2C6.48 2 2 5.82 2 10.53c0 2.9 1.69 5.45 4.26 7.01-.15.54-.56 2.04-.64 2.36-.1.4.15.4.31.29.13-.09 2.09-1.42 2.94-2 .99.27 2.04.42 3.13.42 5.52 0 10-3.82 10-8.53C22 5.82 17.52 2 12 2z"/>
+        </svg>
+      </div>
+      <h1 class="landing-title">LINEトーク履歴ビューア</h1>
+      <p class="landing-desc">「トーク履歴を送信」で保存した .txt ファイルを<br>本物のLINEそっくりの画面で閲覧できます</p>
+
+      <div class="privacy-pill">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        <span>すべての処理はブラウザ内で完結し、データは外部サーバーに一切送信されません</span>
+      </div>
+
+      <div id="dropZone" class="drop-zone">
+        <div class="drop-zone-icon">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="12" y1="18" x2="12" y2="12"></line>
+            <polyline points="9 15 12 12 15 15"></polyline>
+          </svg>
+        </div>
+        <div class="drop-zone-text">ここに .txt ファイルをドロップ</div>
+        <div class="drop-zone-sub">またはタップしてファイルを選択</div>
+      </div>
+
+      <button id="selectFileBtn" class="btn-primary" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="17 8 12 3 7 8"></polyline>
+          <line x1="12" y1="3" x2="12" y2="15"></line>
+        </svg>
+        トーク履歴 (.txt) を選ぶ
+      </button>
+
+      <button id="openPasteLandingBtn" class="btn-secondary" type="button">
+        テキストを直接貼り付けて読み込む
+      </button>
+
+      <button id="sampleBtn" class="btn-secondary" type="button">
+        サンプル履歴を読み込んで試す
+      </button>
+
+      <input id="fileInput" class="hidden-input" type="file" accept=".txt,text/plain,*/*">
+    </div>
+  </div>
+
+  <!-- ヘッダー -->
+  <header class="chat-header">
+    <div class="header-left">
+      <div id="roomTitle" class="room-title">トーク履歴</div>
+      <div id="roomCount" class="room-count"></div>
+    </div>
+    <div class="header-actions">
+      <button id="openSearchBtn" class="icon-btn" title="検索" aria-label="検索" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+      </button>
+      <button id="openDateBtn" class="icon-btn" title="日付ジャンプ" aria-label="日付ジャンプ" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+          <line x1="16" y1="2" x2="16" y2="6"></line>
+          <line x1="8" y1="2" x2="8" y2="6"></line>
+          <line x1="3" y1="10" x2="21" y2="10"></line>
+        </svg>
+      </button>
+      <button id="openSettingsBtn" class="icon-btn" title="設定・保存" aria-label="設定・保存" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 検索バー -->
+  <div id="searchBar" class="search-bar">
+    <div class="search-input-wrap">
+      <input id="searchInput" class="search-input" type="text" placeholder="トーク内を検索...">
+      <span id="searchStatus" class="search-status"></span>
+    </div>
+    <button id="searchPrevBtn" class="search-nav-btn" title="前の結果" type="button" disabled>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="18 15 12 9 6 15"></polyline></svg>
+    </button>
+    <button id="searchNextBtn" class="search-nav-btn" title="次の結果" type="button" disabled>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"></polyline></svg>
+    </button>
+    <button id="closeSearchBtn" class="search-nav-btn" title="閉じる" type="button">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    </button>
+  </div>
+
+  <!-- 安心注記バー -->
+  <div class="offline-strip">完全オフライン動作：データは端末内のみで処理され外部送信されません</div>
+
+  <!-- トーク本体 -->
+  <main id="chatScroll" class="chat-scroll">
+    <div id="topSentinel" class="load-more-wrap" style="display:none;">
+      <button id="loadPrevBtn" class="load-more-btn" type="button">前の300件を読み込む</button>
+    </div>
+    <div id="messageList"></div>
+    <div id="bottomSentinel" class="load-more-wrap" style="display:none;">
+      <button id="loadNextBtn" class="load-more-btn" type="button">次の300件を読み込む</button>
+    </div>
+  </main>
+
+  <!-- 最新へジャンプボタン -->
+  <button id="fabBottom" class="fab-bottom" title="一番下へ移動" type="button">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="6 9 12 15 18 9"></polyline>
+    </svg>
+  </button>
+
+  <!-- モーダル：日付ジャンプ -->
+  <div id="dateModal" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title">日付へジャンプ</div>
+        <button class="icon-btn close-modal-btn" type="button" aria-label="閉じる">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div id="dateListBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- モーダル：設定・HTML書き出し -->
+  <div id="settingsModal" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title">表示設定・保存</div>
+        <button class="icon-btn close-modal-btn" type="button" aria-label="閉じる">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="setting-group">
+          <label class="setting-label" for="meSelect">「自分（右側・緑）」にする送信者</label>
+          <select id="meSelect" class="setting-select"></select>
+        </div>
+
+        <div class="setting-group">
+          <span class="setting-label">背景テーマ</span>
+          <div class="segmented-control" id="themeControl">
+            <button type="button" class="seg-btn active" data-theme-val="classic">クラシック</button>
+            <button type="button" class="seg-btn" data-theme-val="dark">ダーク</button>
+            <button type="button" class="seg-btn" data-theme-val="light">ホワイト</button>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <span class="setting-label">文字サイズ</span>
+          <div class="segmented-control" id="fontSizeControl">
+            <button type="button" class="seg-btn" data-size-val="13px">小</button>
+            <button type="button" class="seg-btn active" data-size-val="14.5px">標準</button>
+            <button type="button" class="seg-btn" data-size-val="16.5px">大</button>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <div class="toggle-row">
+            <span class="setting-label" style="margin:0;">自分の吹き出しに「既読」を表示</span>
+            <label class="toggle-switch">
+              <input id="readToggle" type="checkbox" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <hr class="divider-hr">
+
+        <div class="export-box">
+          <div class="setting-label" style="color:#047857; margin-bottom:4px;">友人にそのまま送れる形式で保存</div>
+          <p>現在のトーク履歴と表示設定を1つのHTMLファイルに埋め込んで保存します。受け取った相手はファイルを開くだけでそのまま閲覧できます。</p>
+          <button id="exportHtmlBtn" class="btn-primary" type="button">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            履歴入りHTMLとして保存
+          </button>
+        </div>
+
+        <button id="loadAnotherBtn" class="btn-secondary" type="button">
+          別の .txt ファイルを読み込む
+        </button>
+        <button id="openPasteSettingsBtn" class="btn-secondary" type="button">
+          テキストを直接貼り付けて読み込む
+        </button>
+
+        <hr class="divider-hr">
+
+        <div class="setting-group" style="margin-bottom:8px;">
+          <span class="setting-label" style="margin-bottom:4px;">端末内への自動保存ステータス</span>
+          <div id="storageStatusText" style="font-size:12.5px; color:var(--panel-subtext); line-height:1.45;">
+            未保存
+          </div>
+        </div>
+        <button id="clearStorageBtn" class="btn-danger" type="button">
+          端末に保存された履歴を削除する
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル：テキスト直接貼り付け -->
+  <div id="pasteModal" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title">テキストを貼り付けて読み込む</div>
+        <button class="icon-btn close-modal-btn" type="button" aria-label="閉じる">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:12.5px; color:var(--panel-subtext); margin-bottom:10px; line-height:1.45;">
+          スマホでファイルが選べない場合、LINEのトーク履歴テキストをコピーしてここに貼り付けてください。
+        </p>
+        <textarea id="pasteTextarea" class="paste-textarea" placeholder="[LINE] 〇〇とのトーク履歴..."></textarea>
+        <button id="parsePasteBtn" class="btn-primary" type="button">このテキストを読み込む</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="toast"></div>
+</div>
+
+<!-- 履歴埋め込み用データスロット（エクスポート時にここへJSONを埋め込む） -->
+<script id="embedded-data" type="application/json">{}</script>
+
+<script>
+(function() {
+  'use strict';
+
+  // エクスポート用に初期状態のクリーンなHTMLを保持
+  const CLEAN_TEMPLATE_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+
+  // ==========================================================================
+  // 状態管理・DOM参照・ユーティリティ関数
+  // ==========================================================================
+  const CHUNK_SIZE = 300;
+  let searchDebounce = null;
+  let toastTimer = null;
+  let clearConfirmTimer = null;
+  let isClearConfirming = false;
+
+  const state = {
+    roomTitle: 'トーク履歴',
+    messages: [],
+    senders: [],
+    dates: [],
+    meUser: '',
+    theme: 'classic',
+    fontSize: '14.5px',
+    showRead: true,
+    renderStart: 0,
+    renderEnd: 0,
+    searchQuery: '',
+    searchHits: [],
+    searchPos: -1
+  };
+
+  const el = {
+    landing: document.getElementById('landingScreen'),
+    dropZone: document.getElementById('dropZone'),
+    selectFileBtn: document.getElementById('selectFileBtn'),
+    openPasteLandingBtn: document.getElementById('openPasteLandingBtn'),
+    sampleBtn: document.getElementById('sampleBtn'),
+    fileInput: document.getElementById('fileInput'),
+    roomTitle: document.getElementById('roomTitle'),
+    roomCount: document.getElementById('roomCount'),
+    openSearchBtn: document.getElementById('openSearchBtn'),
+    openDateBtn: document.getElementById('openDateBtn'),
+    openSettingsBtn: document.getElementById('openSettingsBtn'),
+    searchBar: document.getElementById('searchBar'),
+    searchInput: document.getElementById('searchInput'),
+    searchStatus: document.getElementById('searchStatus'),
+    searchPrevBtn: document.getElementById('searchPrevBtn'),
+    searchNextBtn: document.getElementById('searchNextBtn'),
+    closeSearchBtn: document.getElementById('closeSearchBtn'),
+    chatScroll: document.getElementById('chatScroll'),
+    topSentinel: document.getElementById('topSentinel'),
+    bottomSentinel: document.getElementById('bottomSentinel'),
+    loadPrevBtn: document.getElementById('loadPrevBtn'),
+    loadNextBtn: document.getElementById('loadNextBtn'),
+    messageList: document.getElementById('messageList'),
+    fabBottom: document.getElementById('fabBottom'),
+    dateModal: document.getElementById('dateModal'),
+    dateListBody: document.getElementById('dateListBody'),
+    settingsModal: document.getElementById('settingsModal'),
+    meSelect: document.getElementById('meSelect'),
+    themeControl: document.getElementById('themeControl'),
+    fontSizeControl: document.getElementById('fontSizeControl'),
+    readToggle: document.getElementById('readToggle'),
+    exportHtmlBtn: document.getElementById('exportHtmlBtn'),
+    loadAnotherBtn: document.getElementById('loadAnotherBtn'),
+    openPasteSettingsBtn: document.getElementById('openPasteSettingsBtn'),
+    storageStatusText: document.getElementById('storageStatusText'),
+    clearStorageBtn: document.getElementById('clearStorageBtn'),
+    pasteModal: document.getElementById('pasteModal'),
+    pasteTextarea: document.getElementById('pasteTextarea'),
+    parsePasteBtn: document.getElementById('parsePasteBtn'),
+    toast: document.getElementById('toast')
+  };
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function escapeRegExp(str) {
+    return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  const AVATAR_COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#3b82f6', '#6366f1', '#a855f7', '#ec4899'];
+  function getAvatarColor(name) {
+    let hash = 0;
+    for (let i = 0; i < name.length; i++) {
+      hash = name.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+  }
+
+  function getInitial(name) {
+    const trimmed = (name || '?').trim();
+    return Array.from(trimmed)[0] || '?';
+  }
+
+  function showToast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.toast.classList.remove('show'), 2600);
+  }
+
+  // ==========================================================================
+  // ブラウザ内永続保存（IndexedDB ＋ localStorage フォールバック対応）
+  // ==========================================================================
+  const DB_NAME = 'LineChatViewerDB';
+  const DB_STORE = 'savedChats';
+  const DB_KEY = 'latest';
+  const LS_KEY = 'LineChatViewer_SavedChat_v1';
+
+  function updateStorageStatus(text, isError) {
+    if (!el.storageStatusText) return;
+    el.storageStatusText.textContent = text;
+    el.storageStatusText.style.color = isError ? '#dc2626' : 'var(--panel-subtext)';
+  }
+
+  function openChatDB() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) {
+        reject(new Error('IndexedDB is not supported'));
+        return;
+      }
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains(DB_STORE)) {
+          db.createObjectStore(DB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('IndexedDB open error'));
+    });
+  }
+
+  async function saveStateToDB(showFeedback) {
+    if (state.messages.length === 0) return false;
+    const payload = {
+      roomTitle: state.roomTitle,
+      messages: state.messages,
+      senders: state.senders,
+      dates: state.dates,
+      savedAt: Date.now(),
+      settings: {
+        meUser: state.meUser,
+        theme: state.theme,
+        fontSize: state.fontSize,
+        showRead: state.showRead
+      }
+    };
+    const msgCount = state.messages.filter(m => m.type === 'msg').length;
+
+    // 1. まず大容量対応の IndexedDB へ保存を試みる
+    try {
+      const db = await openChatDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).put(payload, DB_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || new Error('IndexedDB write error'));
+        tx.onabort = () => reject(tx.error || new Error('IndexedDB abort error'));
+      });
+      db.close();
+      try { localStorage.removeItem(LS_KEY); } catch (_) {}
+      updateStorageStatus(`自動保存済み（${msgCount.toLocaleString()}件 / 次回から自動で開きます）`, false);
+      if (showFeedback) {
+        showToast(`${msgCount.toLocaleString()}件を読み込み、端末に自動保存しました`);
+      }
+      return true;
+    } catch (idbErr) {
+      console.warn('IndexedDBへの保存に失敗したため localStorage を試みます:', idbErr);
+    }
+
+    // 2. IndexedDB が使えない環境では localStorage にフォールバック
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(payload));
+      updateStorageStatus(`自動保存済み（${msgCount.toLocaleString()}件 / 簡易ストレージ）`, false);
+      if (showFeedback) {
+        showToast(`${msgCount.toLocaleString()}件を読み込み、端末に自動保存しました`);
+      }
+      return true;
+    } catch (lsErr) {
+      console.warn('localStorageへの保存にも失敗しました:', lsErr);
+      updateStorageStatus('自動保存できませんでした（プライベートブラウズ中、またはファイル直接起動による制限の可能性があります）', true);
+      if (showFeedback) {
+        showToast('読み込み完了（※現在のブラウザ環境では自動保存が制限されています）');
+      }
+      return false;
+    }
+  }
+
+  async function loadStateFromDB() {
+    // 1. IndexedDB から復元を試みる
+    try {
+      const db = await openChatDB();
+      const result = await new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, 'readonly');
+        const req = tx.objectStore(DB_STORE).get(DB_KEY);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      if (result && Array.isArray(result.messages) && result.messages.length > 0) {
+        return result;
+      }
+    } catch (err) {
+      console.warn('IndexedDBからの読み込みに失敗しました:', err);
+    }
+
+    // 2. なければ localStorage から復元を試みる
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.messages) && parsed.messages.length > 0) {
+          return parsed;
+        }
+      }
+    } catch (err) {
+      console.warn('localStorageからの読み込みに失敗しました:', err);
+    }
+
+    return null;
+  }
+
+  async function clearStateFromDB() {
+    try {
+      const db = await openChatDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).delete(DB_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    } catch (err) {
+      console.warn('IndexedDBの削除に失敗しました:', err);
+    }
+    try {
+      localStorage.removeItem(LS_KEY);
+    } catch (err) {
+      console.warn('localStorageの削除に失敗しました:', err);
+    }
+    updateStorageStatus('未保存', false);
+  }
+
+  // ==========================================================================
+  // LINEトーク履歴 (.txt) パーサー（iOS / Android / PC / 日英・和暦対応）
+  // ==========================================================================
+  const DATE_PATTERNS = [
+    // 西暦（例: 2025/08/14(木), 2025/8/14 Thu, 2026/11/26Thu）
+    /^\d{4}[\/.\-]\d{1,2}[\/.\-]\d{1,2}\s*(?:[\(（][^\)）]+[\)）]|(?:月|火|水|木|金|土|日)(?:曜日)?|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w*)?$/i,
+    // 英語形式（例: Thu, 11/26/2026）
+    /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w*,\s*\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}$/i,
+    // 日本語年月日（例: 2025年8月14日(木)）
+    /^\d{4}年\d{1,2}月\d{1,2}日\s*(?:[\(（][^\)）]+[\)）]|(?:月|火|水|木|金|土|日)(?:曜日)?|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w*)?$/i,
+    // 和暦略記（例: R811/26Thu, R8/11/26(Thu), R8.11.26(木), H31/4/30）
+    /^[RHST]\s*\d{1,2}[\/.\-\s]?\d{1,2}[\/.\-]\d{1,2}\s*(?:[\(（][^\)）]+[\)）]|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w*|(?:月|火|水|木|金|土|日)(?:曜日)?)?$/i,
+    // 和暦漢字表記（例: 令和8年11月26日(木), 令和8/11/26 Thu）
+    /^(?:令和|平成|昭和|大正)\s*(?:元|\d{1,2})\s*(?:年|[\/.\-\s]?)\s*\d{1,2}\s*(?:月|[\/.\-])\s*\d{1,2}\s*日?\s*(?:[\(（][^\)）]+[\)）]|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w*|(?:月|火|水|木|金|土|日)(?:曜日)?)?$/i
+  ];
+
+  // 時刻パターン（24時間制・12時間制 AM/PM・午前/午後）
+  const TIME_TAB_REGEX = /^((?:午前|午後)?\s*\d{1,2}:\d{2}(?:\s*[AP]M)?)\t(.*)$/i;
+  const TIME_SPACE_REGEX = /^((?:午前|午後)?\s*\d{1,2}:\d{2}(?:\s*[AP]M)?)\s+([^\s]+)\s+(.*)$/i;
+
+  function isDateLine(line) {
+    if (line.length > 40) return false;
+    return DATE_PATTERNS.some(re => re.test(line));
+  }
+
+  function parseLineText(rawText, fallbackTitle) {
+    const text = rawText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const lines = text.split('\n');
+
+    let roomTitle = fallbackTitle || 'トーク履歴';
+    const messages = [];
+    const senderCounts = new Map();
+    const dates = [];
+    let currentDate = '';
+    let inQuotedMultiline = false;
+
+    for (let i = 0; i < Math.min(5, lines.length); i++) {
+      const l = lines[i].trim();
+      const mJp = l.match(/^\[LINE\]\s*(.+?)とのトーク履歴/);
+      const mEn = l.match(/^\[LINE\]\s*Chat history with\s+(.+)$/i);
+      if (mJp) { roomTitle = mJp[1].trim(); break; }
+      if (mEn) { roomTitle = mEn[1].trim(); break; }
+    }
+
+    for (let i = 0; i < lines.length; i++) {
+      const rawLine = lines[i];
+      const trimmed = rawLine.trim();
+
+      if (i < 4 && (
+        trimmed.startsWith('[LINE]') ||
+        trimmed.startsWith('保存日時') ||
+        trimmed.startsWith('Saved on:') ||
+        trimmed === ''
+      )) {
+        continue;
+      }
+
+      if (inQuotedMultiline && messages.length > 0) {
+        const last = messages[messages.length - 1];
+        if (rawLine.endsWith('"') && !rawLine.endsWith('""')) {
+          last.text += '\n' + rawLine.slice(0, -1).replace(/""/g, '"');
+          inQuotedMultiline = false;
+        } else {
+          last.text += '\n' + rawLine.replace(/""/g, '"');
+        }
+        continue;
+      }
+
+      if (trimmed === '') {
+        if (messages.length > 0 && messages[messages.length - 1].type === 'msg') {
+          const nextLine = (lines[i + 1] || '').trim();
+          if (nextLine && !isDateLine(nextLine) && !TIME_TAB_REGEX.test(nextLine)) {
+            messages[messages.length - 1].text += '\n';
+          }
+        }
+        continue;
+      }
+
+      if (isDateLine(trimmed)) {
+        currentDate = trimmed;
+        dates.push({ dateStr: currentDate, firstIndex: messages.length });
+        messages.push({
+          id: messages.length,
+          type: 'date',
+          dateStr: currentDate,
+          time: '',
+          sender: '',
+          text: currentDate
+        });
+        continue;
+      }
+
+      const tabMatch = rawLine.match(TIME_TAB_REGEX);
+      if (tabMatch) {
+        const time = tabMatch[1].trim();
+        const rest = tabMatch[2];
+        const tabIdx = rest.indexOf('\t');
+
+        if (tabIdx === -1) {
+          messages.push({
+            id: messages.length,
+            type: 'sys',
+            dateStr: currentDate,
+            time,
+            sender: '',
+            text: rest.trim()
+          });
+        } else {
+          const sender = rest.slice(0, tabIdx).trim();
+          let body = rest.slice(tabIdx + 1);
+
+          if (body.startsWith('"')) {
+            if (body.length >= 2 && body.endsWith('"') && !body.endsWith('""')) {
+              body = body.slice(1, -1).replace(/""/g, '"');
+            } else {
+              body = body.slice(1).replace(/""/g, '"');
+              inQuotedMultiline = true;
+            }
+          }
+
+          senderCounts.set(sender, (senderCounts.get(sender) || 0) + 1);
+          messages.push({
+            id: messages.length,
+            type: 'msg',
+            dateStr: currentDate,
+            time,
+            sender,
+            text: body
+          });
+        }
+        continue;
+      }
+
+      const spMatch = rawLine.match(TIME_SPACE_REGEX);
+      if (spMatch && !rawLine.startsWith(' ')) {
+        const time = spMatch[1].trim();
+        const sender = spMatch[2].trim();
+        const body = spMatch[3];
+        senderCounts.set(sender, (senderCounts.get(sender) || 0) + 1);
+        messages.push({
+          id: messages.length,
+          type: 'msg',
+          dateStr: currentDate,
+          time,
+          sender,
+          text: body
+        });
+        continue;
+      }
+
+      if (messages.length > 0 && (messages[messages.length - 1].type === 'msg' || messages[messages.length - 1].type === 'sys')) {
+        messages[messages.length - 1].text += '\n' + rawLine;
+      }
+    }
+
+    const senders = Array.from(senderCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(entry => entry[0]);
+
+    return { roomTitle, messages, senders, dates };
+  }
+
+  // ==========================================================================
+  // メッセージ本文のフォーマット（特殊メッセージ・URLリンク・検索ハイライト）
+  // ==========================================================================
+  const SPECIAL_MAP = {
+    '[スタンプ]': { icon: '😊', label: 'スタンプ' },
+    '[Sticker]': { icon: '😊', label: 'スタンプ' },
+    '[写真]': { icon: '🖼️', label: '写真' },
+    '[Photo]': { icon: '🖼️', label: '写真' },
+    '[動画]': { icon: '🎬', label: '動画' },
+    '[Video]': { icon: '🎬', label: '動画' },
+    '[ボイスメッセージ]': { icon: '🎤', label: 'ボイスメッセージ' },
+    '[Voice message]': { icon: '🎤', label: 'ボイスメッセージ' },
+    '[アルバム]': { icon: '📚', label: 'アルバム' },
+    '[Album]': { icon: '📚', label: 'アルバム' },
+    '[ファイル]': { icon: '📎', label: 'ファイル' },
+    '[File]': { icon: '📎', label: 'ファイル' },
+    '[連絡先]': { icon: '👤', label: '連絡先' },
+    '[Contact]': { icon: '👤', label: '連絡先' },
+    '[位置情報]': { icon: '📍', label: '位置情報' },
+    '[Location]': { icon: '📍', label: '位置情報' },
+    '[ノート]': { icon: '📝', label: 'ノート' },
+    '[Note]': { icon: '📝', label: 'ノート' },
+    '[通話]': { icon: '📞', label: '通話' },
+    '[Call]': { icon: '📞', label: '通話' }
+  };
+
+  function formatMessageBody(text, searchQuery) {
+    const trimmed = text.trim();
+    if (SPECIAL_MAP[trimmed]) {
+      const sp = SPECIAL_MAP[trimmed];
+      return `<span class="special-chip"><span>${sp.icon}</span><span>${sp.label}</span></span>`;
+    }
+    if (/^(☎\s*)?(通話時間|不在着信|通話がキャンセル|グループ通話)/.test(trimmed)) {
+      return `<span class="special-chip"><span>📞</span><span>${escapeHtml(trimmed)}</span></span>`;
+    }
+
+    const urlRegex = /(https?:\/\/[^\s<>"']+)/g;
+    const parts = text.split(urlRegex);
+    const hlRegex = searchQuery ? new RegExp('(' + escapeRegExp(searchQuery) + ')', 'gi') : null;
+
+    return parts.map((part, idx) => {
+      if (idx % 2 === 1) {
+        const safeUrl = escapeHtml(part);
+        const label = hlRegex ? safeUrl.replace(hlRegex, '<mark class="search-hl">$1</mark>') : safeUrl;
+        return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+      } else {
+        const safe = escapeHtml(part);
+        return hlRegex ? safe.replace(hlRegex, '<mark class="search-hl">$1</mark>') : safe;
+      }
+    }).join('');
+  }
+
+  // ==========================================================================
+  // 描画エンジン（チャンク分割レンダリングで数万件でも軽快動作）
+  // ==========================================================================
+  function createMessageElement(msg, index, prevMsg) {
+    const activeHitIdx = (state.searchPos >= 0 && state.searchHits.length > 0)
+      ? state.searchHits[state.searchPos]
+      : -1;
+
+    if (msg.type === 'date') {
+      const div = document.createElement('div');
+      div.className = 'date-divider';
+      div.dataset.idx = index;
+      div.innerHTML = `<span class="date-badge">${escapeHtml(msg.text)}</span>`;
+      return div;
+    }
+
+    if (msg.type === 'sys') {
+      const div = document.createElement('div');
+      div.className = 'system-row';
+      div.dataset.idx = index;
+      const body = formatMessageBody(msg.text, state.searchQuery);
+      div.innerHTML = `<div class="system-badge">${body}</div>`;
+      return div;
+    }
+
+    const isMe = msg.sender === state.meUser;
+    const isSamePrev = prevMsg && prevMsg.type === 'msg' && prevMsg.sender === msg.sender && prevMsg.time === msg.time;
+    const isGroupStart = !isSamePrev;
+
+    const row = document.createElement('div');
+    row.className = `msg-row ${isMe ? 'me' : 'other'}${isGroupStart ? ' has-tail' : ' grouped'}${index === activeHitIdx ? ' search-active-row' : ''}`;
+    row.dataset.idx = index;
+
+    const bodyHtml = formatMessageBody(msg.text, state.searchQuery);
+
+    if (isMe) {
+      row.innerHTML = `
+        <div class="msg-content">
+          <div class="bubble-line">
+            <div class="bubble">${bodyHtml}</div>
+            <div class="msg-meta">
+              <span class="read-label">既読</span>
+              <span>${escapeHtml(msg.time)}</span>
+            </div>
+          </div>
+        </div>`;
+    } else {
+      const avatarHtml = isGroupStart
+        ? `<div class="avatar" style="background:${getAvatarColor(msg.sender)}">${escapeHtml(getInitial(msg.sender))}</div>`
+        : '';
+      const nameHtml = isGroupStart
+        ? `<div class="sender-name">${escapeHtml(msg.sender)}</div>`
+        : '';
+      row.innerHTML = `
+        <div class="avatar-col">${avatarHtml}</div>
+        <div class="msg-content">
+          ${nameHtml}
+          <div class="bubble-line">
+            <div class="bubble">${bodyHtml}</div>
+            <div class="msg-meta">
+              <span>${escapeHtml(msg.time)}</span>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    return row;
+  }
+
+  function updateSentinels() {
+    el.topSentinel.style.display = state.renderStart > 0 ? 'block' : 'none';
+    el.bottomSentinel.style.display = state.renderEnd < state.messages.length ? 'block' : 'none';
+  }
+
+  function renderWindow(start, end, scrollTarget) {
+    const total = state.messages.length;
+    state.renderStart = Math.max(0, start);
+    state.renderEnd = Math.min(total, end);
+
+    const frag = document.createDocumentFragment();
+    for (let i = state.renderStart; i < state.renderEnd; i++) {
+      const prev = i > 0 ? state.messages[i - 1] : null;
+      frag.appendChild(createMessageElement(state.messages[i], i, prev));
+    }
+
+    el.messageList.innerHTML = '';
+    el.messageList.appendChild(frag);
+    updateSentinels();
+
+    if (scrollTarget === 'bottom') {
+      el.chatScroll.scrollTop = el.chatScroll.scrollHeight;
+    } else if (scrollTarget === 'top') {
+      el.chatScroll.scrollTop = 0;
+    } else if (typeof scrollTarget === 'number') {
+      const targetEl = el.messageList.querySelector(`[data-idx="${scrollTarget}"]`);
+      if (targetEl) {
+        targetEl.scrollIntoView({ block: 'center', behavior: 'auto' });
+      }
+    }
+  }
+
+  function prependChunk() {
+    if (state.renderStart <= 0) return;
+    const prevScrollHeight = el.chatScroll.scrollHeight;
+    const prevScrollTop = el.chatScroll.scrollTop;
+
+    const newStart = Math.max(0, state.renderStart - CHUNK_SIZE);
+    const frag = document.createDocumentFragment();
+    for (let i = newStart; i < state.renderStart; i++) {
+      const prev = i > 0 ? state.messages[i - 1] : null;
+      frag.appendChild(createMessageElement(state.messages[i], i, prev));
+    }
+    el.messageList.insertBefore(frag, el.messageList.firstChild);
+    state.renderStart = newStart;
+    updateSentinels();
+
+    const newScrollHeight = el.chatScroll.scrollHeight;
+    el.chatScroll.scrollTop = prevScrollTop + (newScrollHeight - prevScrollHeight);
+  }
+
+  function appendChunk() {
+    if (state.renderEnd >= state.messages.length) return;
+    const newEnd = Math.min(state.messages.length, state.renderEnd + CHUNK_SIZE);
+    const frag = document.createDocumentFragment();
+    for (let i = state.renderEnd; i < newEnd; i++) {
+      const prev = i > 0 ? state.messages[i - 1] : null;
+      frag.appendChild(createMessageElement(state.messages[i], i, prev));
+    }
+    el.messageList.appendChild(frag);
+    state.renderEnd = newEnd;
+    updateSentinels();
+  }
+
+  function jumpToIndex(targetIndex) {
+    if (targetIndex >= state.renderStart && targetIndex < state.renderEnd) {
+      const targetEl = el.messageList.querySelector(`[data-idx="${targetIndex}"]`);
+      if (targetEl) {
+        targetEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        return;
+      }
+    }
+    const half = Math.floor(CHUNK_SIZE / 2);
+    const start = Math.max(0, targetIndex - half);
+    const end = Math.min(state.messages.length, start + CHUNK_SIZE);
+    renderWindow(start, end, targetIndex);
+  }
+
+  // ==========================================================================
+  // 日付ジャンプ・検索・設定反映
+  // ==========================================================================
+  function renderDateList() {
+    el.dateListBody.innerHTML = '';
+    if (state.dates.length === 0) {
+      el.dateListBody.innerHTML = '<p style="text-align:center; color:var(--panel-subtext); padding:20px 0;">日付データが見つかりませんでした</p>';
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    state.dates.forEach(d => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'date-list-item';
+      btn.innerHTML = `<span>${escapeHtml(d.dateStr)}</span><span style="opacity:0.5;">→</span>`;
+      btn.addEventListener('click', () => {
+        closeAllModals();
+        jumpToIndex(d.firstIndex);
+      });
+      frag.appendChild(btn);
+    });
+    el.dateListBody.appendChild(frag);
+  }
+
+  function resetSearch() {
+    state.searchQuery = '';
+    state.searchHits = [];
+    state.searchPos = -1;
+    el.searchInput.value = '';
+    el.searchStatus.textContent = '';
+    el.searchPrevBtn.disabled = true;
+    el.searchNextBtn.disabled = true;
+  }
+
+  function focusSearchHit() {
+    if (state.searchHits.length === 0 || state.searchPos < 0) return;
+    const hitIdx = state.searchHits[state.searchPos];
+    el.searchStatus.textContent = `${state.searchPos + 1} / ${state.searchHits.length}`;
+    const half = Math.floor(CHUNK_SIZE / 2);
+    const start = Math.max(0, hitIdx - half);
+    const end = Math.min(state.messages.length, start + CHUNK_SIZE);
+    renderWindow(start, end, hitIdx);
+  }
+
+  function executeSearch(query) {
+    const q = query.trim();
+    state.searchQuery = q;
+    state.searchHits = [];
+    state.searchPos = -1;
+
+    if (!q) {
+      el.searchStatus.textContent = '';
+      el.searchPrevBtn.disabled = true;
+      el.searchNextBtn.disabled = true;
+      renderWindow(state.renderStart, state.renderEnd, null);
+      return;
+    }
+
+    const lowerQ = q.toLowerCase();
+    for (let i = 0; i < state.messages.length; i++) {
+      const m = state.messages[i];
+      if ((m.type === 'msg' || m.type === 'sys') && m.text.toLowerCase().includes(lowerQ)) {
+        state.searchHits.push(i);
+      }
+    }
+
+    if (state.searchHits.length === 0) {
+      el.searchStatus.textContent = '0件';
+      el.searchPrevBtn.disabled = true;
+      el.searchNextBtn.disabled = true;
+      renderWindow(state.renderStart, state.renderEnd, null);
+    } else {
+      state.searchPos = state.searchHits.length - 1;
+      el.searchPrevBtn.disabled = false;
+      el.searchNextBtn.disabled = false;
+      focusSearchHit();
+    }
+  }
+
+  function applyTheme(theme) {
+    state.theme = theme || 'classic';
+    if (state.theme === 'classic') {
+      document.documentElement.removeAttribute('data-theme');
+    } else {
+      document.documentElement.setAttribute('data-theme', state.theme);
+    }
+    el.themeControl.querySelectorAll('.seg-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.themeVal === state.theme);
+    });
+  }
+
+  function applyFontSize(size) {
+    state.fontSize = size || '14.5px';
+    document.documentElement.style.setProperty('--chat-font-size', state.fontSize);
+    el.fontSizeControl.querySelectorAll('.seg-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.sizeVal === state.fontSize);
+    });
+  }
+
+  function applyShowRead(show) {
+    state.showRead = !!show;
+    document.body.classList.toggle('hide-read', !state.showRead);
+    el.readToggle.checked = state.showRead;
+  }
+
+  function applyData(data, savedSettings, skipPersist) {
+    state.roomTitle = data.roomTitle || 'トーク履歴';
+    state.messages = data.messages || [];
+    state.senders = data.senders || [];
+    state.dates = data.dates || [];
+
+    const msgCount = state.messages.filter(m => m.type === 'msg').length;
+    el.roomTitle.textContent = state.roomTitle;
+    el.roomCount.textContent = `(${msgCount.toLocaleString()}件)`;
+    document.title = `${state.roomTitle} - LINEトーク履歴ビューア`;
+
+    // 送信者セレクトボックス構築
+    el.meSelect.innerHTML = '';
+    state.senders.forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = s;
+      opt.textContent = s;
+      el.meSelect.appendChild(opt);
+    });
+    const noneOpt = document.createElement('option');
+    noneOpt.value = '';
+    noneOpt.textContent = '指定しない（全員を左側に表示）';
+    el.meSelect.appendChild(noneOpt);
+
+    // 初期の「自分」を推定
+    if (savedSettings && typeof savedSettings.meUser === 'string') {
+      state.meUser = savedSettings.meUser;
+    } else {
+      const guessedMe = state.senders.find(s => s !== state.roomTitle) || state.senders[0] || '';
+      state.meUser = guessedMe;
+    }
+    el.meSelect.value = state.meUser;
+
+    applyTheme(savedSettings ? savedSettings.theme : state.theme);
+    applyFontSize(savedSettings ? savedSettings.fontSize : state.fontSize);
+    applyShowRead(savedSettings && typeof savedSettings.showRead === 'boolean' ? savedSettings.showRead : state.showRead);
+
+    resetSearch();
+    el.searchBar.classList.remove('open');
+    renderDateList();
+
+    el.landing.classList.add('hidden');
+    const total = state.messages.length;
+    renderWindow(Math.max(0, total - CHUNK_SIZE), total, 'bottom');
+
+    // 次回以降もそのまま開けるように端末内へ自動保存
+    if (!skipPersist) {
+      saveStateToDB(true);
+    } else {
+      updateStorageStatus(`復元済み（${msgCount.toLocaleString()}件 / 次回も自動で開きます）`, false);
+    }
+  }
+
+  // ==========================================================================
+  // 履歴入りスタンドアロンHTML書き出し（スマホ共有対応）
+  // ==========================================================================
+  async function exportStandaloneHtml() {
+    if (state.messages.length === 0) {
+      showToast('保存するトーク履歴がありません');
+      return;
+    }
+    try {
+      const payload = {
+        roomTitle: state.roomTitle,
+        messages: state.messages,
+        senders: state.senders,
+        dates: state.dates,
+        settings: {
+          meUser: state.meUser,
+          theme: state.theme,
+          fontSize: state.fontSize,
+          showRead: state.showRead
+        }
+      };
+
+      // 本文に終了タグが含まれていてもHTMLが壊れないよう安全にエスケープ
+      const closeScriptTag = '<' + '/script>';
+      const closeScriptRegex = new RegExp('<' + '/script', 'gi');
+      const safeJson = JSON.stringify(payload).replace(closeScriptRegex, '<\\' + '/script');
+      const marker = '<script id="embedded-data" type="application/json">{}' + closeScriptTag;
+      const replacement = '<script id="embedded-data" type="application/json">' + safeJson + closeScriptTag;
+
+      const outHtml = CLEAN_TEMPLATE_HTML.replace(marker, replacement);
+      const safeTitle = (state.roomTitle || 'LINEトーク履歴').replace(/[\\/:*?"<>|]/g, '_');
+      const fileName = `${safeTitle}_履歴ビューア.html`;
+      const blob = new Blob([outHtml], { type: 'text/html;charset=utf-8' });
+
+      // スマホ等でWeb Share API（ファイル共有）が使える場合は共有シートを開く
+      if (navigator.canShare && navigator.share) {
+        const shareFile = new File([blob], fileName, { type: 'text/html' });
+        if (navigator.canShare({ files: [shareFile] })) {
+          try {
+            await navigator.share({
+              files: [shareFile],
+              title: `${state.roomTitle} トーク履歴`
+            });
+            showToast('共有シートを開きました');
+            return;
+          } catch (shareErr) {
+            if (shareErr && shareErr.name === 'AbortError') return;
+          }
+        }
+      }
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      showToast('履歴入りHTMLを保存しました！');
+    } catch (err) {
+      console.error(err);
+      showToast('HTMLの保存に失敗しました');
+    }
+  }
+
+  // ==========================================================================
+  // ファイル読み込み処理
+  // ==========================================================================
+  function handleFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const text = e.target.result;
+      const fallbackTitle = file.name.replace(/\.txt$/i, '');
+      const parsed = parseLineText(text, fallbackTitle);
+      if (parsed.messages.length === 0) {
+        showToast('トーク履歴を読み取れませんでした');
+        return;
+      }
+      applyData(parsed, null);
+    };
+    reader.onerror = () => showToast('ファイルの読み込みに失敗しました');
+    reader.readAsText(file, 'UTF-8');
+  }
+
+  // ==========================================================================
+  // サンプルデータ
+  // ==========================================================================
+  const SAMPLE_TXT = `[LINE] 大学サークル仲間とのトーク履歴
+保存日時：2025/08/16 20:15
+
+2025/08/14(木)
+18:05\tケンタ\tお疲れ！明日のBBQだけど、集合時間10時で大丈夫だよね？
+18:07\t自分\tお疲れ！10時集合でバッチリだよ👍
+18:07\t自分\t"持ち物まとめとくね
+・飲み物
+・タオル
+・日焼け止め"
+18:10\tケンタ\tありがとう！助かる！
+18:10\tケンタ\t[スタンプ]
+
+2025/08/15(金)
+09:42\tケンタ\tもうすぐ駅着くよ〜
+09:45\t自分\t了解！改札出たところのコンビニ前にいるよ
+09:46\tケンタ\t[写真]
+09:46\tケンタ\t向かってる！
+19:20\t自分\t今日は最高に楽しかったね！写真ありがとう！
+19:21\tケンタ\tこちらこそ！また来月も行こう
+19:22\tケンタ\tおすすめのキャンプ場見つけたから貼っとくね https://example.com/camp
+19:25\t通話がキャンセルされました`;
+
+  // ==========================================================================
+  // イベントリスナー登録
+  // ==========================================================================
+  el.selectFileBtn.addEventListener('click', () => el.fileInput.click());
+  el.dropZone.addEventListener('click', () => el.fileInput.click());
+  el.fileInput.addEventListener('change', (e) => {
+    handleFile(e.target.files[0]);
+    e.target.value = '';
+  });
+
+  el.dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    el.dropZone.classList.add('dragover');
+  });
+  el.dropZone.addEventListener('dragleave', () => el.dropZone.classList.remove('dragover'));
+  el.dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    el.dropZone.classList.remove('dragover');
+    if (e.dataTransfer.files.length > 0) {
+      handleFile(e.dataTransfer.files[0]);
+    }
+  });
+
+  el.sampleBtn.addEventListener('click', () => {
+    const parsed = parseLineText(SAMPLE_TXT, 'サンプル');
+    applyData(parsed, { meUser: '自分', theme: 'classic', fontSize: '14.5px', showRead: true });
+  });
+
+  el.loadPrevBtn.addEventListener('click', prependChunk);
+  el.loadNextBtn.addEventListener('click', appendChunk);
+
+  el.chatScroll.addEventListener('scroll', () => {
+    const distFromBottom = el.chatScroll.scrollHeight - el.chatScroll.scrollTop - el.chatScroll.clientHeight;
+    const isNotAtEnd = state.renderEnd < state.messages.length || distFromBottom > 280;
+    el.fabBottom.classList.toggle('visible', isNotAtEnd);
+  });
+
+  el.fabBottom.addEventListener('click', () => {
+    const total = state.messages.length;
+    if (state.renderEnd < total) {
+      renderWindow(Math.max(0, total - CHUNK_SIZE), total, 'bottom');
+    } else {
+      el.chatScroll.scrollTo({ top: el.chatScroll.scrollHeight, behavior: 'smooth' });
+    }
+  });
+
+  el.openSearchBtn.addEventListener('click', () => {
+    el.searchBar.classList.toggle('open');
+    if (el.searchBar.classList.contains('open')) {
+      el.searchInput.focus();
+    } else {
+      resetSearch();
+      renderWindow(state.renderStart, state.renderEnd, null);
+    }
+  });
+
+  el.closeSearchBtn.addEventListener('click', () => {
+    el.searchBar.classList.remove('open');
+    resetSearch();
+    renderWindow(state.renderStart, state.renderEnd, null);
+  });
+
+  el.searchInput.addEventListener('input', (e) => {
+    clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(() => executeSearch(e.target.value), 220);
+  });
+
+  el.searchPrevBtn.addEventListener('click', () => {
+    if (state.searchHits.length === 0) return;
+    state.searchPos = (state.searchPos - 1 + state.searchHits.length) % state.searchHits.length;
+    focusSearchHit();
+  });
+
+  el.searchNextBtn.addEventListener('click', () => {
+    if (state.searchHits.length === 0) return;
+    state.searchPos = (state.searchPos + 1) % state.searchHits.length;
+    focusSearchHit();
+  });
+
+  function closeAllModals() {
+    el.dateModal.classList.remove('open');
+    el.settingsModal.classList.remove('open');
+    el.pasteModal.classList.remove('open');
+  }
+
+  el.openDateBtn.addEventListener('click', () => el.dateModal.classList.add('open'));
+  el.openSettingsBtn.addEventListener('click', () => el.settingsModal.classList.add('open'));
+
+  document.querySelectorAll('.close-modal-btn').forEach(btn => {
+    btn.addEventListener('click', closeAllModals);
+  });
+
+  [el.dateModal, el.settingsModal, el.pasteModal].forEach(backdrop => {
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) closeAllModals();
+    });
+  });
+
+  function openPasteModal() {
+    closeAllModals();
+    el.pasteModal.classList.add('open');
+    setTimeout(() => el.pasteTextarea.focus(), 100);
+  }
+  el.openPasteLandingBtn.addEventListener('click', openPasteModal);
+  el.openPasteSettingsBtn.addEventListener('click', openPasteModal);
+
+  el.parsePasteBtn.addEventListener('click', () => {
+    const raw = el.pasteTextarea.value;
+    if (!raw || !raw.trim()) {
+      showToast('テキストを貼り付けてください');
+      return;
+    }
+    const parsed = parseLineText(raw, '貼り付けトーク履歴');
+    if (parsed.messages.length === 0) {
+      showToast('トーク履歴の形式を読み取れませんでした');
+      return;
+    }
+    closeAllModals();
+    el.pasteTextarea.value = '';
+    applyData(parsed, null);
+  });
+
+  el.meSelect.addEventListener('change', (e) => {
+    state.meUser = e.target.value;
+    const currentScroll = el.chatScroll.scrollTop;
+    renderWindow(state.renderStart, state.renderEnd, null);
+    el.chatScroll.scrollTop = currentScroll;
+    saveStateToDB(false);
+    showToast('表示を切り替えました');
+  });
+
+  el.themeControl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    applyTheme(btn.dataset.themeVal);
+    saveStateToDB(false);
+  });
+
+  el.fontSizeControl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    applyFontSize(btn.dataset.sizeVal);
+    saveStateToDB(false);
+  });
+
+  el.readToggle.addEventListener('change', (e) => {
+    applyShowRead(e.target.checked);
+    saveStateToDB(false);
+  });
+
+  el.exportHtmlBtn.addEventListener('click', exportStandaloneHtml);
+
+  el.loadAnotherBtn.addEventListener('click', () => {
+    closeAllModals();
+    el.fileInput.click();
+  });
+
+  el.clearStorageBtn.addEventListener('click', async () => {
+    if (!isClearConfirming) {
+      isClearConfirming = true;
+      el.clearStorageBtn.textContent = '本当に削除しますか？（もう一度タップで削除）';
+      clearTimeout(clearConfirmTimer);
+      clearConfirmTimer = setTimeout(() => {
+        isClearConfirming = false;
+        el.clearStorageBtn.textContent = '端末に保存された履歴を削除する';
+      }, 4000);
+      return;
+    }
+
+    clearTimeout(clearConfirmTimer);
+    isClearConfirming = false;
+    el.clearStorageBtn.textContent = '端末に保存された履歴を削除する';
+
+    await clearStateFromDB();
+    state.messages = [];
+    state.senders = [];
+    state.dates = [];
+    el.messageList.innerHTML = '';
+    el.roomTitle.textContent = 'トーク履歴';
+    el.roomCount.textContent = '';
+    closeAllModals();
+    el.landing.classList.remove('hidden');
+    showToast('端末内の保存データを削除しました');
+  });
+
+  // ==========================================================================
+  // 起動時チェック：埋め込みデータ → ブラウザ内保存データ の順で自動復元
+  // ==========================================================================
+  (async function initApp() {
+    try {
+      const embeddedEl = document.getElementById('embedded-data');
+      if (embeddedEl && embeddedEl.textContent.trim().length > 2) {
+        const data = JSON.parse(embeddedEl.textContent);
+        if (data && Array.isArray(data.messages) && data.messages.length > 0) {
+          applyData(data, data.settings || null, true);
+          return;
+        }
+      }
+    } catch (err) {
+      console.error('埋め込みデータの読み込みに失敗しました:', err);
+    }
+
+    // 埋め込みデータがなければ、前回読み込んで保存したデータを自動復元
+    const saved = await loadStateFromDB();
+    if (saved && Array.isArray(saved.messages) && saved.messages.length > 0) {
+      applyData(saved, saved.settings || null, true);
+      showToast('前回のトーク履歴を自動復元しました');
+    }
+  })();
+})();
+</script>
+</body>
+</html>
